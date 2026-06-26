@@ -1,0 +1,108 @@
+---
+title: "ICD-10 diagnoses"
+description: "Attach coded diagnoses to clinical sessions and referrals, and surface them on printed documents."
+---
+
+ICD-10 diagnosis coding lets clinicians attach standardised diagnoses to a clinical session, carry them through to referrals, and print them on prescription and referral documents for medical aid claims.
+
+Coding is **optional** in the current release, but you should record the most specific code available whenever a claim will be submitted.
+
+## Prerequisites
+
+Before clinicians can search for codes, an operator must import the WHO ICD-10 dataset once per environment. See [Import the ICD-10 dataset](#import-the-icd-10-dataset) below.
+
+## Add diagnoses during a clinical session
+
+1. Open the **Clinical session** workspace for the patient.
+2. Scroll to the **Diagnosis coding** section under the consultation notes.
+3. Start typing in the search box (minimum two characters) — for example `asthma` or `J45`. Matching ICD-10 entries appear as you type.
+4. Click a result to populate the **ICD-10 code** and **Diagnosis name** fields. You can also type a code manually in the format `J45.9`.
+5. For each diagnosis, set:
+   - **Type** — `Primary` (only one per session) or `Secondary`.
+   - **Status** — `Confirmed`, `Provisional`, or `Ruled out`.
+   - **Notes** *(optional)* — a short differential or coding note.
+6. Use **Add diagnosis** to record additional secondary diagnoses, or the **×** button to remove a row.
+7. Save the session draft or sign the notes. Diagnoses are persisted with the clinical session and are also kept in the on-device draft until the notes are signed.
+
+<Tip>
+  The editor preselects the next available type — the first row is **Primary**, subsequent rows are **Secondary**. Only one primary diagnosis can be saved per session.
+</Tip>
+
+### Validation rules
+
+- Each diagnosis must have a code that matches the pattern `^[A-Z][0-9][0-9A-Z](\.[0-9A-Z]{1,4})?$` (for example `F19`, `J45.9`, `M54.50`).
+- Each diagnosis must have a name.
+- A session may have at most one **Primary** diagnosis.
+- Rows where both the code and name are blank are dropped on save.
+
+## Where diagnoses appear
+
+| Surface | Behaviour |
+| --- | --- |
+| **Clinical session record** | All saved diagnoses are stored against the session, patient, and signing doctor. |
+| **Printed referrals** | Diagnoses recorded on the originating session are rendered on the referral document. |
+| **Printed prescriptions** | Signed prescriptions include a **Clinical diagnosis** section listing each ICD-10 code and diagnosis name. |
+| **Medical aid claims** | Linked diagnoses become available for selection when building a claim from the session. |
+
+## Lookup API
+
+The session workspace queries the lookup endpoint as the clinician types:
+
+```http
+GET /api/icd-codes?search=asthma
+```
+
+The response is shaped as:
+
+```json
+{
+  "codes": [
+    {
+      "code": "J45.9",
+      "title": "Asthma, unspecified",
+      "chapterTitle": "Diseases of the respiratory system",
+      "release": "WHO-2019",
+      "isCategory": false,
+      "isBillable": true
+    }
+  ]
+}
+```
+
+The endpoint requires an authenticated **doctor**, **admin**, or **assistant** role. Results are sourced from the `icd_codes` table populated by the import step below.
+
+## Import the ICD-10 dataset
+
+The lookup is empty until the WHO ICD-10 release is imported. This is a one-time operator task per environment (you can re-run it later to refresh the dataset).
+
+### Prerequisites
+
+- The application database has been migrated to include the `icd_codes` table (migration `202606230006_icd10`). Run your usual migration step before importing.
+- `DATABASE_URL` is set in `.env.local` or `.env`.
+- The host running the import has outbound network access to `icdcdn.who.int` and the `unzip` binary installed.
+
+### Run the import
+
+Preview what will be imported without writing to the database:
+
+```bash
+npm run icd:dry-run
+```
+
+Import (or upsert) the full WHO 2019 ICD-10 release:
+
+```bash
+npm run icd:import
+```
+
+The script:
+
+1. Downloads the WHO ICD-10 ClaML release.
+2. Parses chapters, categories, and billable codes.
+3. Upserts them into `icd_codes` in batches, keyed by `(code_set, release, code)`.
+
+Re-running the script is safe — existing rows are updated in place and new codes are inserted.
+
+<Tip>
+  After the import completes, the diagnosis search in the session workspace returns results immediately — no application restart is required.
+</Tip>

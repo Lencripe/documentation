@@ -16,6 +16,12 @@
           "index",
           "quickstart"
         ]
+      },
+      {
+        "group": "Clinical workflows",
+        "pages": [
+          "clinical-workflows/icd10-diagnoses"
+        ]
       }
     ],
     "global": {
