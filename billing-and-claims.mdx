@@ -1,0 +1,161 @@
+---
+title: "Billing and claims"
+description: "Raise claims from clinical sessions, administer tariffs and payers, and capture the medical-aid details needed for submission."
+---
+
+The Billing module turns completed clinical sessions into private invoices or medical-aid claims. Admins and assistants use it to review service lines, attach supporting documents, print invoices, and export claims for submission. A separate tariff administration screen keeps clinic prices, payer mappings, and Botswana medical-aid tariff versions in sync.
+
+Use this module when you need to:
+
+- Review and approve a claim that was created from a clinical session.
+- Print a patient invoice or download a claim export for a medical-aid submission.
+- Maintain clinic service prices, payer mappings, and imported tariff schedules.
+- Capture the payer ID, benefit option, and dependant code required for medical-aid claims.
+
+## Roles and access
+
+| Action | Admin | Assistant | Doctor |
+| --- | --- | --- | --- |
+| Open the Billing workspace | Yes | Yes | No |
+| Approve, submit, and mark claims paid | Yes | Yes | No |
+| Edit tariffs, prices, and payer setup | Yes | Read-only | No |
+| Import a new tariff version | Yes | No | No |
+
+The Billing entry in the sidebar appears for admin and assistant roles. Tariff administration lives under **Admin → Tariffs and payers**.
+
+## Claims workflow
+
+A claim is created automatically when a clinical session is completed. The session's billable services, diagnoses, and the patient's medical-aid membership are copied into the claim so that historical billing is not affected by later edits.
+
+<Steps>
+  <Step title="Open the claim from Billing">
+    Go to **Billing → Claims and invoices**. Use the status filter to narrow the list (for example, *Needs information* or *Ready for review*) and select a claim to load its detail panel.
+  </Step>
+  <Step title="Resolve any information requests">
+    If the claim is missing data (for example, an ICD-10 diagnosis, a tariff code on a service line, or a member number), the **Information required** banner lists each item. Update the service lines using the inline tariff-code picker, then save authorization numbers or member acknowledgement in the **Claim details** form.
+  </Step>
+  <Step title="Attach supporting documents">
+    Use the **Attach document** form to upload a referral, authorization letter, proof of payment, prescription, or other PDF or image. Attached documents are listed under the claim and can be opened from the claim record.
+  </Step>
+  <Step title="Approve the claim">
+    Press **Approve claim** once the lines, diagnoses, and patient details are correct. Approving locks the claim from further line edits and prepares it for submission.
+  </Step>
+  <Step title="Submit to the payer">
+    For medical-aid claims, download the **CSV** export (or, for BPOMAS, the test **XML** export) and submit it through your payer channel. Mark the claim **Submitted** once it has been sent.
+  </Step>
+  <Step title="Record the outcome">
+    When the payer responds, mark the claim **Accepted**, **Partially paid**, **Paid**, or **Rejected**. Rejected claims can be corrected and moved back to **Ready for review** for resubmission.
+  </Step>
+</Steps>
+
+### Printing an invoice
+
+From any open claim, select **Invoice** to open a printable invoice in a new tab. The invoice shows clinic and provider details, patient and membership information, diagnoses, service lines, and totals split into expected payer payment and expected patient portion. Private claims print as a *Patient invoice*; medical-aid claims print as a *Medical-aid claim invoice*.
+
+### Exporting a claim
+
+Approved medical-aid claims expose two export formats:
+
+- **CSV** — a generic claim file suitable for upload to most payer portals or EDI packages.
+- **XML (test)** — available for the BPOMAS payer code, intended for test submissions during onboarding.
+
+Exports are generated on demand and do not change the claim status — mark the claim **Submitted** once it has actually been sent.
+
+### Claim statuses
+
+| Status | Meaning |
+| --- | --- |
+| Needs information | Required claim fields are missing. The detail panel lists what to fix. |
+| Ready for review | All required information is captured. Approve when the lines are correct. |
+| Approved | Locked for line edits. Ready to export and submit. |
+| Submitted | Sent to the payer. Awaiting a response. |
+| Accepted | Payer accepted the claim. Capture payment when received. |
+| Partially paid | Payer paid part of the claim. Record patient or shortfall handling. |
+| Paid | Claim is fully settled. |
+| Rejected | Payer rejected the claim. Correct and resubmit. |
+
+## Tariffs and billable services
+
+Tariff administration lives at **Admin → Tariffs and payers**. The screen has three tabs.
+
+### Services and mappings
+
+The clinic's list of billable services (consultations, procedures, and tests) is shown with the discipline code and active mappings to each payer. For every service you can:
+
+- Set the **clinic price** and the date it becomes effective. Prices are versioned, so older claims keep their original amount.
+- Map the service to a payer's **tariff code** so that medical-aid claims pick up the payer's allowed amount automatically.
+
+These services are the same list offered in the session services editor — once a service has a clinic price and a tariff mapping, it can be added to a session and will flow through to a claim.
+
+### Tariff versions
+
+Each payer's contracted tariffs are loaded as a versioned import.
+
+<Steps>
+  <Step title="Prepare the file">
+    Export the payer's tariff schedule as CSV or XLSX. The file needs columns for **code**, **description**, **discipline**, and **amount**. Optional columns: **category**, **units**, **benefit option**, and **co-payment**.
+  </Step>
+  <Step title="Import a draft version">
+    On the **Tariff versions** tab, choose the payer, give the version a name (for example, `2026 contracted tariffs`), pick the effective dates, attach the file, and select **Import draft version**. Re-importing the exact same file is detected and skipped.
+  </Step>
+  <Step title="Approve the version">
+    Drafts appear in the version history with an **Approve** action. Approving a version supersedes the previous active version for that payer; existing claims keep the tariff snapshot they were created with.
+  </Step>
+</Steps>
+
+### Payer setup
+
+Each payer card captures the provider and clinic practice numbers, the submission email or endpoint, and the verification flags used at submission time:
+
+- **KYC confirmed** — onboarding paperwork is complete.
+- **Banking confirmed** — payer can pay the clinic's account.
+- **Enable claim submission** — turns the payer on as a billing target. Claims cannot be submitted to a disabled payer.
+
+Only admins can edit payer setup. Assistants see the values read-only.
+
+## Patient medical-aid fields
+
+To support medical-aid claims, patient records and the public sign-up form capture additional membership details:
+
+- **Payer ID** *(optional)* — the UUID of a configured payer. When set, the patient's claims pick up that payer's tariff version automatically. Leave blank if the payer is not yet configured in **Admin → Tariffs and payers**.
+- **Benefit option** — the patient's medical-aid plan or option (for example, `Deluxe` or `High`). This is matched against the imported tariff so that the correct allowed amount and co-payment are applied.
+- **Dependant code** — the membership dependant code (for example, `00` for the principal member or `01` for the first dependant).
+
+```json New patient request (medical-aid section)
+{
+  "medicalAid": {
+    "payerId": "8b1d…",
+    "provider": "Pula Medical Aid",
+    "memberNumber": "PMA123456",
+    "memberDateOfBirth": "1985-04-12",
+    "memberIdentityNumber": "123456789",
+    "joinDate": "2022-01-01",
+    "relationship": "Self",
+    "benefitOption": "Deluxe",
+    "dependantCode": "00"
+  }
+}
+```
+
+The same fields are available on the public sign-up form so that self-registering patients can supply their membership upfront.
+
+## Discipline code on doctor accounts
+
+When an admin creates or edits a **doctor** account in **Admin → Accounts**, the form now requires a two-digit discipline code in addition to the practice number. The discipline code identifies the doctor's clinical discipline for billing purposes and is stamped onto every claim line the doctor generates.
+
+- The field defaults to `14` (general practice).
+- Only discipline codes accepted by the configured payers are allowed — invalid values are rejected with *"Choose a valid discipline code for doctor accounts"*.
+- The discipline code is required only for the **doctor** role. Admin and assistant accounts do not need one.
+
+```json Create doctor account request
+{
+  "fullName": "Dr Amantle Kgosi",
+  "email": "amantle@example.com",
+  "role": "doctor",
+  "password": "…",
+  "practiceNumber": "0123456",
+  "disciplineCode": "14"
+}
+```
+
+Existing doctor accounts created before this change keep the default discipline code of `14`. Update the value the next time the account is edited if a different discipline applies.
