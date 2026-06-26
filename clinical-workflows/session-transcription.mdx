@@ -1,0 +1,129 @@
+---
+title: "Session transcription"
+description: "Automatically transcribe recorded clinical sessions, then review and save the transcript before it lands in the patient record."
+---
+
+Session transcription turns a consented audio recording from a clinical session into editable text. Clinicians can review the transcript inside the session workspace, make corrections, and save it alongside the rest of the visit record. Transcription is optional — you choose whether to enable it and which provider to use.
+
+## What it does
+
+- Sends the saved session recording to a configured speech-to-text provider.
+- Tracks each transcript through `pending`, `processing`, `completed`, `failed`, `manual_edited`, and `discarded` states.
+- Shows the transcript in the clinical notes panel for the treating doctor, who can edit it and save the corrected version.
+- Surfaces the reviewed transcript in the session records workspace alongside the recording, with provider and detected language metadata.
+
+## When to use it
+
+Enable transcription when:
+
+- Your clinic already captures session recordings with explicit patient consent.
+- Clinicians want a written record of the consultation to support note-taking or quality review.
+- You need first-pass text in mixed Setswana and English consultations that staff can then refine.
+
+If recording storage is not configured, transcription cannot run — the feature relies on the same Supabase-backed recording pipeline used by the session workspace.
+
+## Prerequisites
+
+Before enabling transcription:
+
+1. Configure session recording storage so recordings are uploaded to Supabase when a session is saved.
+2. Make sure clinicians are capturing the patient's recording consent before starting a recording. The transcript API rejects sessions without a `recording_consent_at` timestamp.
+3. Decide which provider you want to use and obtain an API key for it.
+
+## Choose and configure a provider
+
+Provider selection is controlled by the `TRANSCRIPTION_PROVIDER` environment variable. Three providers are supported:
+
+| Provider | `TRANSCRIPTION_PROVIDER` value | Required key | Notes |
+| --- | --- | --- | --- |
+| OpenAI Whisper | `openai` | `OPENAI_API_KEY` | Default. Uses the `whisper-1` model. |
+| Wispr Flow | `wispr` | `WISPR_API_KEY` | Optional `WISPR_API_BASE_URL` override. |
+| ElevenLabs Scribe | `elevenlabs` | `ELEVENLABS_API_KEY` | Optional `ELEVENLABS_STT_MODEL_ID` (default `scribe_v2`) and `ELEVENLABS_API_BASE_URL`. |
+
+Recordings larger than roughly 24 MB are rejected before they are sent to the provider, so keep clinical recordings within that size.
+
+### OpenAI
+
+```text
+TRANSCRIPTION_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+```
+
+### Wispr
+
+```text
+TRANSCRIPTION_PROVIDER=wispr
+WISPR_API_KEY=...
+# Optional — only set if you proxy or self-host Wispr.
+WISPR_API_BASE_URL=https://api.wisprflow.ai/api
+```
+
+### ElevenLabs
+
+```text
+TRANSCRIPTION_PROVIDER=elevenlabs
+ELEVENLABS_API_KEY=...
+ELEVENLABS_STT_MODEL_ID=scribe_v2
+ELEVENLABS_API_BASE_URL=https://api.elevenlabs.io
+```
+
+## Setswana + English language handling (ElevenLabs)
+
+ElevenLabs is the recommended provider for clinics whose consultations mix Setswana and English. You can bias the first pass towards a primary language and optionally fall back to auto-detect if that pass produces too little text.
+
+| Variable | Purpose |
+| --- | --- |
+| `ELEVENLABS_LANGUAGE_CODE` | Primary language hint sent on the first request. Use `tsn` for Setswana or `eng` for English. |
+| `ELEVENLABS_ENABLE_AUTO_FALLBACK` | When `true`, re-run the transcription with auto-detect if the primary pass returned a very short transcript. |
+| `ELEVENLABS_MIN_CHARS_BEFORE_FALLBACK` | Character threshold below which the fallback pass is triggered. Defaults to `60`. |
+
+```text
+TRANSCRIPTION_PROVIDER=elevenlabs
+ELEVENLABS_API_KEY=...
+ELEVENLABS_LANGUAGE_CODE=tsn
+ELEVENLABS_ENABLE_AUTO_FALLBACK=true
+ELEVENLABS_MIN_CHARS_BEFORE_FALLBACK=60
+```
+
+How the language preference is resolved:
+
+- If the clinician picks a specific language in the session workspace (for example **English** or **Setswana**), that choice is forwarded to ElevenLabs as the `language_code`.
+- If the clinician picks **Auto** or **Setswana + English**, no `language_code` is forced and ElevenLabs auto-detects.
+- If the clinician does not pick anything, the value of `ELEVENLABS_LANGUAGE_CODE` is used for the primary pass.
+- When `ELEVENLABS_ENABLE_AUTO_FALLBACK=true` and the primary pass returned fewer than `ELEVENLABS_MIN_CHARS_BEFORE_FALLBACK` characters, the recording is sent a second time with auto-detect. This catches the common case where a Setswana-biased pass produces a near-empty transcript because the consultation was actually mostly in English (or vice versa).
+
+OpenAI and Wispr ignore these ElevenLabs-specific settings.
+
+## Review and save a transcript
+
+In the clinical session workspace:
+
+<Steps>
+  <Step title="Capture consent and record">
+    Tick the recording consent checkbox, then start the recording. Save a draft so the recording is uploaded to Supabase and the session is created.
+  </Step>
+  <Step title="Pick a language (optional)">
+    For ElevenLabs, pick a language for the transcription pass — **Auto**, **English**, **Setswana**, or **Setswana + English**. If you skip this, the server-side default applies.
+  </Step>
+  <Step title="Request the transcription">
+    Choose **Transcribe recording** in the notes panel. The transcript status shows **Processing…** while the worker picks up the job from the transcription queue.
+  </Step>
+  <Step title="Review the transcript">
+    Once the status is **Completed**, the transcript appears in an editable text area. Read it through and correct any mistakes. You can also send it into the presenting complaint field as a starting draft.
+  </Step>
+  <Step title="Save the transcript">
+    Choose **Save transcript**. The transcript moves to the `manual_edited` state, is stamped with your reviewer ID and timestamp, and becomes visible on the session record alongside the recording.
+  </Step>
+</Steps>
+
+If transcription fails, the workspace shows the failure reason and you can retry. Only the doctor who owns the session can request or edit its transcript.
+
+## What clinicians see on the record
+
+In the session records workspace, completed transcripts are displayed under the consultation recording with:
+
+- The provider used (`openai`, `wispr`, or `elevenlabs`).
+- The detected language, when the provider returns one.
+- A "Reviewed by doctor on …" stamp once the doctor has saved an edited version.
+
+Failed transcripts surface the failure reason instead, so operators can see at a glance that a retry is needed.
